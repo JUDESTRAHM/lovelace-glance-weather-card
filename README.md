@@ -1,63 +1,60 @@
-# HA Card Template
+# Glance Weather Card
 
-![Illustrative preview of the example card](docs/preview.svg)
+A compact weather card for Home Assistant: condition icon, current temperature, today's high and low, and a couple of details (rain, humidity, wind, pressure). Optional day/night colored backdrop. No dependencies, one JavaScript file, a visual editor included.
 
-Reusable starter for Home Assistant Lovelace custom cards. **This repository is a development template, not a finished card for the HACS catalog.**
+It reads today's forecast through Home Assistant's current forecast subscription (`weather/subscribe_forecast`), so it works with the weather entities of 2024.3 and later, which no longer expose a `forecast` attribute. Older integrations that still do are supported as a fallback.
 
-## Features
-- Minimal working custom card and visual editor with entity selection, accent color and name visibility.
-- Seven languages: English, Spanish, Portuguese, French, German, Italian and Dutch.
-- Responsive styling using Home Assistant theme variables, HTML escaping and safe unavailable states.
-- `hacs.json`, HACS validation workflow, Node.js syntax and smoke tests.
-- `main` for reviewed code; `develop` for changes.
+![Glance Weather Card](https://raw.githubusercontent.com/JUDESTRAHM/lovelace-glance-weather-card/main/screenshot.png)
 
-## Create a new card
-1. Click **Use this template** (repository owner must enable **Template repository** in Settings).
-2. Follow [New project checklist](docs/NEW_PROJECT.md) to rename the card, editor, resource and tests.
-3. Replace sample functionality, customize the editor, document the configuration and test on Home Assistant.
-4. Validate using `node --check ha-card-template.js` and `node --test tests/card.test.cjs`.
-5. Publish a release and request inclusion in HACS **only for the finished, validated project**.
+_The screenshot is rendered from a mocked `hass` object in a test page (see `test/`). This card has not been tested in a real Home Assistant install yet; please report anything that differs._
 
-### Example configuration
+## Install
+
+HACS: open HACS, search for "Glance Weather Card" under Frontend, download, reload the browser.
+
+Manual: copy `glance-weather-card.js` to `config/www/`, then add a dashboard resource `/local/glance-weather-card.js` of type `JavaScript module`.
+
+## Use
+
+Add the card from the card picker ("Glance Weather Card") or in YAML:
+
 ```yaml
-type: custom:ha-card-template
-entity: sensor.example
-accent: "#00a6d6"
-show_name: true
+type: custom:glance-weather-card
+entity: weather.home
+name: At home
+primary_info: extrema
+secondary_info: [precipitation, humidity]
+backdrop:
+  day: "#3b6ea5"
+  night: "#40445a"
 ```
-Load `ha-card-template.js` as a Lovelace JavaScript module before using the example card. No user-specific entities or credentials are included.
 
-## Scope
-The editor and sample entity card are functional starting points, **not** a complete block-based card builder. Reuse architectural patterns rather than copying XPeng/Snapmaker hardware-specific behavior. A future universal card is a separate project.
+| Key | Description |
+| --- | --- |
+| `entity` | Required. A `weather.*` entity. |
+| `name` | Text under the icon. Defaults to the entity name; use `" "` to hide it. |
+| `primary_info`, `secondary_info` | One key or a list of: `extrema` (today's high / low), `precipitation`, `precipitation_probability`, `humidity`, `wind_speed`, `wind_bearing`, `pressure`. Defaults `extrema` and `precipitation`. |
+| `backdrop` | `true`, or an object with `day`, `night`, `text` (CSS colors) and `fade` (boolean). Night is when `sun.sun` is `below_horizon`. |
+| `custom` | List of single-key objects pointing at your own sensors: `temp`, `high`, `low`, `state`, `icon-state`, `precipitation`, `precipitation_probability`, `humidity`, `wind_speed`, `wind_bearing`, `pressure`. |
+| `tap_action` | `action`: `more-info` (default), `navigate` (`navigation_path`), `url` (`url_path`), `call-service` / `perform-action` (`service`, `service_data`, `target`) or `none`. |
 
----
+## Coming from `custom:simple-weather-card`
 
-# Plantilla de tarjetas Home Assistant
+That card (`kalkih/simple-weather-card`) has not had a release since 2023 and several users report it no longer renders on recent Home Assistant releases (for example its issues #80 and #82). This card is an independent rewrite that reuses the same option names, so most configs work after changing the card type:
 
-Base reutilizable para desarrollar tarjetas personalizadas de Lovelace. **Este repositorio es una plantilla de desarrollo, no una tarjeta terminada para el catálogo de HACS.**
+1. Change `type: custom:simple-weather-card` to `type: custom:glance-weather-card`.
+2. Remove the old `simple-weather-card-bundle.js` resource (or uninstall it in HACS) and install this one.
+3. `name`, `primary_info`, `secondary_info`, `backdrop` (boolean or `day`/`night`/`text`/`fade`), `custom` and `tap_action` carry over.
+4. Check the layout: this card is a similar but not pixel-identical design, and the condition icons are Home Assistant's own weather icons.
 
-## Funciones
-- Tarjeta mínima y editor visual con selección de entidad, color de acento y visibilidad del nombre.
-- Siete idiomas: inglés, español, portugués, francés, alemán, italiano y neerlandés.
-- Diseño adaptable mediante variables de tema de Home Assistant, escape de HTML y gestión de estados no disponibles.
-- Configuración `hacs.json`, validación HACS, pruebas sintácticas y pruebas básicas Node.js.
-- Rama `main` para código revisado y `develop` para desarrollo.
+This project is not affiliated with the author of that card.
 
-## Crear una tarjeta nueva
-1. Pulsa **Use this template** (el propietario debe activar **Template repository** en Settings).
-2. Sigue la [lista de nuevo proyecto](docs/NEW_PROJECT.md) para renombrar tarjeta, editor, recurso y pruebas.
-3. Sustituye la lógica de ejemplo, personaliza el editor, documenta las opciones y prueba en Home Assistant.
-4. Ejecuta `node --check ha-card-template.js` y `node --test tests/card.test.cjs`.
-5. Publica una Release y solicita la inclusión en HACS **solo cuando el proyecto nuevo esté terminado y validado**.
+## Development
 
-### Configuración de ejemplo
-```yaml
-type: custom:ha-card-template
-entity: sensor.example
-accent: "#00a6d6"
-show_name: true
 ```
-Antes de usarla, añade `ha-card-template.js` como recurso JavaScript de Lovelace. No se incluyen entidades ni credenciales personales.
+npm install
+npm test        # jsdom tests against a mocked hass
+npm run screenshot
+```
 
-## Alcance
-El editor y la tarjeta de ejemplo son puntos de partida funcionales, **no** un constructor completo de bloques. La futura tarjeta universal será un proyecto independiente.
+MIT licensed.
