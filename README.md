@@ -2,6 +2,8 @@
 
 A compact weather card for Home Assistant: condition icon, current temperature, today's high and low, and a couple of details (rain, humidity, wind, pressure). Optional day/night colored backdrop. No dependencies, one JavaScript file, a visual editor included.
 
+Ready-made dashboard layouts using this card: https://dashpack.judestrahm.workers.dev/
+
 It reads today's forecast through Home Assistant's current forecast subscription (`weather/subscribe_forecast`), so it works with the weather entities of 2024.3 and later, which no longer expose a `forecast` attribute. Older integrations that still do are supported as a fallback.
 
 ![Glance Weather Card](https://raw.githubusercontent.com/JUDESTRAHM/lovelace-glance-weather-card/main/screenshot.png)
