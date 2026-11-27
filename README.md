@@ -2,8 +2,6 @@
 
 A compact weather card for Home Assistant: condition icon, current temperature, today's high and low, and a couple of details (rain, humidity, wind, pressure). Optional day/night colored backdrop. No dependencies, one JavaScript file, a visual editor included.
 
-Ready-made dashboard layouts using this card: https://dashpack.judestrahm.workers.dev/
-
 It reads today's forecast through Home Assistant's current forecast subscription (`weather/subscribe_forecast`), so it works with the weather entities of 2024.3 and later, which no longer expose a `forecast` attribute. Older integrations that still do are supported as a fallback.
 
 ![Glance Weather Card](https://raw.githubusercontent.com/JUDESTRAHM/lovelace-glance-weather-card/main/screenshot.png)
@@ -39,6 +37,42 @@ backdrop:
 | `backdrop` | `true`, or an object with `day`, `night`, `text` (CSS colors) and `fade` (boolean). Night is when `sun.sun` is `below_horizon`. |
 | `custom` | List of single-key objects pointing at your own sensors: `temp`, `high`, `low`, `state`, `icon-state`, `precipitation`, `precipitation_probability`, `humidity`, `wind_speed`, `wind_bearing`, `pressure`. |
 | `tap_action` | `action`: `more-info` (default), `navigate` (`navigation_path`), `url` (`url_path`), `call-service` / `perform-action` (`service`, `service_data`, `target`) or `none`. |
+
+## Example dashboard
+
+A small sample view you can paste into the raw configuration editor (replace the placeholder entity ids with your own):
+
+```yaml
+title: Phone
+path: phone
+type: sections
+max_columns: 1
+sections:
+  - type: grid
+    cards:
+      - type: custom:glance-weather-card
+        entity: weather.home
+        name: Now
+        primary_info: extrema
+        secondary_info: precipitation
+        backdrop:
+          day: "#3b6ea5"
+          night: "#40445a"
+      - type: grid
+        columns: 2
+        square: false
+        cards:
+          - type: tile
+            entity: light.living_room
+          - type: tile
+            entity: climate.thermostat
+          - type: tile
+            entity: cover.garage_door
+          - type: tile
+            entity: lock.front_door
+```
+
+8 more ready-made views (living room, bedroom, kitchen, cameras, security, energy, mobile) are in the Home Dashboard Layout Pack ($9): https://dashpack.judestrahm.workers.dev/
 
 ## Coming from `custom:simple-weather-card`
 
