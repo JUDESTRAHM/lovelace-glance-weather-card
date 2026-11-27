@@ -1,0 +1,28 @@
+<!doctype html><meta charset="utf-8">
+<style>
+:root{--primary-text-color:#e1e1e1;--secondary-text-color:#9b9b9b;--primary-color:#03a9f4;--state-active-color:#fdd835;--ha-card-header-color:#e1e1e1;--secondary-background-color:#2a2a2a}
+body{margin:0;padding:24px;background:#111;font-family:Roboto,-apple-system,Helvetica,Arial,sans-serif;width:420px}
+ha-card{display:block;background:#1c1c1c;border-radius:12px;box-shadow:0 2px 6px rgba(0,0,0,.5);color:#e1e1e1}
+</style>
+<body><style>glance-weather-card{margin-bottom:14px}</style><glance-weather-card id="c"></glance-weather-card><br><glance-weather-card id="d"></glance-weather-card>
+<script>
+// Test harness only: stand-ins for ha-icon and ha-card, which Home Assistant provides.
+const P={"mdi:weather-partly-cloudy":"M12.7 7.1a5 5 0 0 0-9.700 1.900A4 4 0 0 0 4 17h9a4 4 0 0 0 .8-7.900 5 5 0 0 0-1.100-2","mdi:weather-night":"M17.8 18.300a9 9 0 0 1-9.600-12.700A9 9 0 1 0 17.800 18.300","mdi:weather-rainy":"M6 14a4 4 0 0 1 0-8 5 5 0 0 1 9.800 1A3.500 3.500 0 0 1 15.500 14zm1 2h2v4H7zm4 1h2v4h-2zm4-1h2v4h-2z"};
+customElements.define("ha-icon",class extends HTMLElement{connectedCallback(){const d=P[this.getAttribute("icon")]||"M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8";this.innerHTML=`<svg viewBox="0 0 24 24" width="52" height="52" style="display:block"><path fill="currentColor" d="${d}"/></svg>`}});
+customElements.define("ha-card",class extends HTMLElement{constructor(){super();this.style.cssText="display:block;background:#1c1c1c;border-radius:12px;box-shadow:0 2px 6px rgba(0,0,0,.5);color:#e1e1e1"}});
+</script>
+<script type="module">
+import {mockHass,DAILY} from "./fixtures.mjs";
+import "../glance-weather-card.js";
+const h=mockHass();
+h.states["weather.home"].attributes.friendly_name="Home";
+h.states["sun.sun"].state="below_horizon";
+h.states["weather.night"]={state:"clear-night",attributes:{friendly_name:"Cabin",temperature:4.1,temperature_unit:"°C",humidity:81,wind_speed:6,wind_speed_unit:"km/h"}};
+const a=document.getElementById("c"), b=document.getElementById("d");
+a.setConfig({entity:"weather.home",name:"At home",primary_info:["extrema"],secondary_info:["precipitation","humidity"],backdrop:{day:"#3b6ea5",night:"#3b6ea5"}});
+b.setConfig({entity:"weather.night",secondary_info:["humidity","wind_speed"]});
+a.hass=h; b.hass=h;
+await new Promise(r=>setTimeout(r,20));
+h.subs[0].cb({forecast:DAILY});
+setTimeout(()=>document.title="ready",300);
+</script>
