@@ -120,7 +120,6 @@ Those cards are much larger (graphs, many sensors, detailed layouts) and this on
 | `weather-card` | `name` | `name` |
 | `weather-card` | `number_of_forecasts` | `forecast_count` |
 | `weather-card` | `hourly_forecast: true` | `forecast_type: hourly` |
-| `platinum-weather-card` | the weather entity you point it at | `entity` (a standard `weather.*` entity) |
 
 Not supported: forecast graphs, the sensor-driven layouts of platinum-weather-card, alerts, sun and moon details, and custom icon sets. Check the result against your dashboard before removing the old card.
 
