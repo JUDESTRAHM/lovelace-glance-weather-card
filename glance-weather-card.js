@@ -3,12 +3,20 @@
  * MIT License. Independent implementation; no code from other cards.
  * A compact weather card: current condition and temperature, today's high/low and a few details.
  */
-const CARD_VERSION = "1.0.0";
+const CARD_VERSION = "1.1.0";
 // Reserved for a future optional supporter tier. Nothing is gated today.
 const PRO_ENABLED = false;
 
 const INFO_KEYS = ["extrema", "precipitation", "precipitation_probability", "humidity", "wind_speed", "wind_bearing", "pressure"];
-const DEFAULTS = { primary_info: "extrema", secondary_info: "precipitation", backdrop: false };
+const DEFAULTS = { primary_info: "extrema", secondary_info: "precipitation", backdrop: false, forecast_type: "daily" };
+const FORECAST_TYPES = ["daily", "hourly", "twice_daily"];
+// Wind speed units, as metres per second.
+const WIND = { "m/s": 1, "km/h": 1000 / 3600, mph: 0.44704, kn: 1852 / 3600 };
+const WIND_ALIAS = { kph: "km/h", "kmh": "km/h", "km/hr": "km/h", knot: "kn", knots: "kn", kt: "kn", kts: "kn", "mi/h": "mph", ms: "m/s" };
+const windKey = (u) => { const k = String(u || "").trim().toLowerCase(); return WIND[k] ? k : WIND_ALIAS[k] || ""; };
+const TEMP_ALIAS = { "°c": "°C", c: "°C", "°f": "°F", f: "°F" };
+const tempKey = (u) => TEMP_ALIAS[String(u || "").trim().toLowerCase()] || "";
+const convTemp = (n, from, to) => (from === to ? n : from === "°C" ? n * 9 / 5 + 32 : (n - 32) * 5 / 9);
 const ICONS = {
   "clear-night": "mdi:weather-night", cloudy: "mdi:weather-cloudy", exceptional: "mdi:alert-circle-outline", fog: "mdi:weather-fog",
   hail: "mdi:weather-hail", lightning: "mdi:weather-lightning", "lightning-rainy": "mdi:weather-lightning-rainy", partlycloudy: "mdi:weather-partly-cloudy",
@@ -38,6 +46,10 @@ ha-card{overflow:hidden}
 .info{flex:none;text-align:right;font-size:.9em;line-height:1.5;min-width:0}
 .info .secondary{opacity:.7}
 .empty{padding:16px;opacity:.7}
+.fc{display:flex;gap:4px;padding:0 12px 12px;overflow-x:auto;color:var(--gwc-fc-text,var(--primary-text-color,#212121))}
+.fc .it{flex:1 0 44px;text-align:center;font-size:.85em;line-height:1.4}
+.fc .it ha-icon{--mdc-icon-size:26px;width:26px;height:26px;display:block;margin:0 auto}
+.fc .lbl{opacity:.7;white-space:nowrap}
 `;
 
 export class GlanceWeatherCard extends HTMLElement {
@@ -52,6 +64,7 @@ export class GlanceWeatherCard extends HTMLElement {
     if (!config || typeof config !== "object") throw new Error("Invalid configuration");
     if (!config.entity || typeof config.entity !== "string" || !config.entity.startsWith("weather.")) throw new Error("`entity` must be a weather entity (weather.*)");
     this._config = { ...DEFAULTS, ...config };
+    if (!FORECAST_TYPES.includes(this._config.forecast_type)) this._config.forecast_type = "daily";
     this._forecast = null;
     this._unsubscribe();
     if (this._hass) this._subscribe();
@@ -83,9 +96,10 @@ export class GlanceWeatherCard extends HTMLElement {
   _subscribe() {
     const c = this._config, h = this._hass;
     if (!c || !h || !this.isConnected) return;
-    if (this._subEntity === c.entity) return;
+    const subKey = `${c.entity}|${c.forecast_type}`;
+    if (this._subEntity === subKey) return;
     this._unsubscribe();
-    this._subEntity = c.entity;
+    this._subEntity = subKey;
     const token = this._subToken;
     const conn = h.connection;
     if (!conn || typeof conn.subscribeMessage !== "function") return; // legacy attribute fallback is used
@@ -94,7 +108,7 @@ export class GlanceWeatherCard extends HTMLElement {
         if (token !== this._subToken) return;
         this._forecast = ev && Array.isArray(ev.forecast) ? ev.forecast : null;
         this._render();
-      }, { type: "weather/subscribe_forecast", forecast_type: "daily", entity_id: c.entity }))
+      }, { type: "weather/subscribe_forecast", forecast_type: c.forecast_type, entity_id: c.entity }))
       .then((unsub) => {
         if (token !== this._subToken) { try { unsub(); } catch (_) { /* ignore */ } return; }
         this._unsub = unsub;
@@ -106,6 +120,59 @@ export class GlanceWeatherCard extends HTMLElement {
     const st = this._hass && this._hass.states[this._config.entity];
     const f = this._forecast || (st && Array.isArray(st.attributes.forecast) ? st.attributes.forecast : null);
     return f && f.length ? f[0] : null;
+  }
+  _list() {
+    const st = this._hass && this._hass.states[this._config.entity];
+    return this._forecast || (st && Array.isArray(st.attributes.forecast) ? st.attributes.forecast : null) || [];
+  }
+  _count() {
+    const c = this._config;
+    const n = Number(c.forecast_count ?? (c.forecast_type === "hourly" ? c.forecast_hours : c.forecast_days) ?? 0);
+    return Number.isFinite(n) ? Math.max(0, Math.min(24, Math.floor(n))) : 0;
+  }
+  // The entity's wind speed in the configured unit.
+  _wind(value, unit) {
+    const to = windKey(this._config.wind_speed_unit), from = windKey(unit);
+    if (!to || !from) return { value, unit };
+    return { value: (value * WIND[from]) / WIND[to], unit: to };
+  }
+  _temp(value, unit) {
+    const to = tempKey(this._config.temperature_unit), from = tempKey(unit);
+    if (!to || !from) return { value, unit };
+    return { value: convTemp(value, from, to), unit: to };
+  }
+  _label(f) {
+    const h = this._hass, c = this._config;
+    const d = new Date(f.datetime);
+    if (isNaN(d)) return "";
+    const lang = (h.locale && h.locale.language) || (h.language) || undefined;
+    const tf = h.locale && h.locale.time_format;
+    let tz = h.config && h.config.time_zone;
+    if (h.locale && h.locale.time_zone === "local") tz = undefined;
+    try {
+      if (c.forecast_type === "hourly") {
+        const opts = tf === "12" ? { hour: "numeric", hour12: true } : tf === "24" ? { hour: "2-digit", minute: "2-digit", hour12: false } : { hour: "numeric" };
+        return d.toLocaleTimeString(lang, { ...opts, timeZone: tz });
+      }
+      const day = d.toLocaleDateString(lang, { weekday: "short", timeZone: tz });
+      return c.forecast_type === "twice_daily" && f.is_daytime === false ? `${day} ☾` : day;
+    } catch (_) { return ""; }
+  }
+  _forecastRow() {
+    const n = this._count();
+    if (!n) return "";
+    const items = this._list().slice(0, n);
+    if (!items.length) return "";
+    const tempUnit = this._tempUnit();
+    return `<div class="fc">${items.map((f) => {
+      const t = isNum(f.temperature) ? this._temp(Number(f.temperature), tempUnit) : null;
+      const icon = ICONS[f.condition] || "mdi:weather-cloudy";
+      return `<div class="it"><div class="lbl">${esc(this._label(f))}</div><ha-icon icon="${esc(icon)}"></ha-icon><div>${t ? `${esc(Math.round(t.value))}°` : "&ndash;"}</div></div>`;
+    }).join("")}</div>`;
+  }
+  _tempUnit() {
+    const h = this._hass, a = (h.states[this._config.entity] || {}).attributes || {};
+    return a.temperature_unit || (h.config && h.config.unit_system && h.config.unit_system.temperature) || "";
   }
   _num(entityId) {
     const s = this._hass.states[entityId];
@@ -119,18 +186,25 @@ export class GlanceWeatherCard extends HTMLElement {
     const day = this._today() || {};
     const cust = Object.assign({}, ...list(c.custom).filter((o) => o && typeof o === "object"));
     const fromCustom = (k) => (typeof cust[k] === "string" ? this._num(cust[k]) : null);
-    const tempUnit = a.temperature_unit || (h.config && h.config.unit_system && h.config.unit_system.temperature) || "";
+    const tempUnit = this._tempUnit();
     const v = {};
     const cTemp = typeof cust.temp === "string" ? h.states[cust.temp] : null;
-    v.temp = cTemp && isNum(cTemp.state) ? { value: Number(cTemp.state), unit: cTemp.attributes.unit_of_measurement || tempUnit } : isNum(a.temperature) ? { value: Number(a.temperature), unit: tempUnit } : null;
+    const T = (o) => (o ? this._temp(o.value, o.unit) : null);
+    v.temp = T(cTemp && isNum(cTemp.state) ? { value: Number(cTemp.state), unit: cTemp.attributes.unit_of_measurement || tempUnit } : isNum(a.temperature) ? { value: Number(a.temperature), unit: tempUnit } : null);
     const hi = fromCustom("high"), lo = fromCustom("low");
-    v.high = hi ? { ...hi, unit: hi.unit || tempUnit } : isNum(day.temperature) ? { value: Number(day.temperature), unit: tempUnit } : null;
-    const lowRaw = day.templow ?? day.temperature_low;
-    v.low = lo ? { ...lo, unit: lo.unit || tempUnit } : isNum(lowRaw) ? { value: Number(lowRaw), unit: tempUnit } : null;
+    let hiRaw = day.temperature, lowRaw = day.templow ?? day.temperature_low;
+    if (this._config.forecast_type === "hourly") { // hourly rows have no high/low: use the next 24 hours
+      const ts = this._list().slice(0, 24).map((f) => f.temperature).filter(isNum).map(Number);
+      hiRaw = ts.length ? Math.max(...ts) : undefined;
+      lowRaw = ts.length ? Math.min(...ts) : undefined;
+    }
+    v.high = T(hi ? { ...hi, unit: hi.unit || tempUnit } : isNum(hiRaw) ? { value: Number(hiRaw), unit: tempUnit } : null);
+    v.low = T(lo ? { ...lo, unit: lo.unit || tempUnit } : isNum(lowRaw) ? { value: Number(lowRaw), unit: tempUnit } : null);
     v.precipitation = fromCustom("precipitation") || (isNum(day.precipitation) ? { value: Number(day.precipitation), unit: a.precipitation_unit || "" } : null);
     v.precipitation_probability = fromCustom("precipitation_probability") || (isNum(day.precipitation_probability) ? { value: Number(day.precipitation_probability), unit: "%" } : null);
     v.humidity = fromCustom("humidity") || (isNum(a.humidity) ? { value: Number(a.humidity), unit: "%" } : null);
-    v.wind_speed = fromCustom("wind_speed") || (isNum(a.wind_speed) ? { value: Number(a.wind_speed), unit: a.wind_speed_unit || "" } : null);
+    const ws = fromCustom("wind_speed") || (isNum(a.wind_speed) ? { value: Number(a.wind_speed), unit: a.wind_speed_unit || "" } : null);
+    v.wind_speed = ws ? this._wind(ws.value, ws.unit) : null;
     v.pressure = fromCustom("pressure") || (isNum(a.pressure) ? { value: Number(a.pressure), unit: a.pressure_unit || "" } : null);
     const bearing = typeof cust.wind_bearing === "string" ? h.states[cust.wind_bearing] : null;
     const b = bearing ? bearing.state : a.wind_bearing;
@@ -197,7 +271,7 @@ export class GlanceWeatherCard extends HTMLElement {
 <div class="icon"><ha-icon icon="${esc(icon)}"></ha-icon></div>
 <div class="main">${String(name).trim() ? `<div class="name">${esc(name)}</div>` : ""}<div class="temp">${v.temp ? `${esc(Math.round(v.temp.value * 10) / 10)}<span class="unit">${esc(v.temp.unit)}</span>` : "&ndash;"}</div><div class="state">${esc(stateText)}</div></div>
 <div class="info">${p ? `<div class="primary">${p}</div>` : ""}${s ? `<div class="secondary">${s}</div>` : ""}</div>
-</div></ha-card>`;
+</div>${this._forecastRow()}</ha-card>`;
     const wrap = this.shadowRoot.querySelector(".wrap");
     if (tap) {
       wrap.addEventListener("click", () => this._action());
@@ -239,6 +313,10 @@ const EDITOR_SCHEMA = [
   { name: "primary_info", selector: { select: { multiple: true, mode: "list", options: INFO_OPTIONS } } },
   { name: "secondary_info", selector: { select: { multiple: true, mode: "list", options: INFO_OPTIONS } } },
   { name: "backdrop", selector: { boolean: {} } },
+  { name: "forecast_type", selector: { select: { mode: "dropdown", options: FORECAST_TYPES.map((v) => ({ value: v, label: v.replace(/_/g, " ") })) } } },
+  { name: "forecast_count", selector: { number: { min: 0, max: 24, mode: "box" } } },
+  { name: "wind_speed_unit", selector: { select: { mode: "dropdown", options: Object.keys(WIND).map((v) => ({ value: v, label: v })) } } },
+  { name: "temperature_unit", selector: { select: { mode: "dropdown", options: ["°C", "°F"].map((v) => ({ value: v, label: v })) } } },
 ];
 
 export class GlanceWeatherCardEditor extends HTMLElement {
