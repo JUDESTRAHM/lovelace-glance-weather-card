@@ -37,6 +37,31 @@ backdrop:
 | `backdrop` | `true`, or an object with `day`, `night`, `text` (CSS colors) and `fade` (boolean). Night is when `sun.sun` is `below_horizon`. |
 | `custom` | List of single-key objects pointing at your own sensors: `temp`, `high`, `low`, `state`, `icon-state`, `precipitation`, `precipitation_probability`, `humidity`, `wind_speed`, `wind_bearing`, `pressure`. |
 | `tap_action` | `action`: `more-info` (default), `navigate` (`navigation_path`), `url` (`url_path`), `call-service` / `perform-action` (`service`, `service_data`, `target`) or `none`. |
+| `forecast_type` | `daily` (default), `hourly` or `twice_daily`. Sent to Home Assistant's `weather/subscribe_forecast`; your weather integration must support that type. With `hourly`, the high / low shown is the min and max of the next 24 hours. |
+| `forecast_count` | How many forecast entries to show in a row under the card (0 to 24). Default `0` (no row, same as 1.0.0). `forecast_hours` (used with `hourly`) and `forecast_days` (other types) are accepted as aliases. |
+| `wind_speed_unit` | `mph`, `km/h`, `m/s` or `kn`. Converts the entity's `wind_speed` (using its `wind_speed_unit` attribute) and a `wind_speed` custom sensor. Default: show the entity's own unit. |
+| `temperature_unit` | `°C` or `°F`. Converts the temperature, high / low and the forecast row. Default: the entity's unit. |
+
+## Forecast row, wind and temperature units (1.1.0)
+
+```yaml
+type: custom:glance-weather-card
+entity: weather.home
+forecast_type: hourly      # daily | hourly | twice_daily
+forecast_count: 6          # entries in the row under the card
+secondary_info: [wind_speed, humidity]
+wind_speed_unit: mph       # mph | km/h | m/s | kn
+temperature_unit: "°F"     # optional
+```
+
+Hourly labels use your Home Assistant profile's language, 12/24 hour setting and time zone. Daily labels are short weekday names; `twice_daily` entries for the night are marked with a moon. Each entry shows the condition icon and the temperature.
+
+```yaml
+# Three-day outlook, units left as the entity reports them
+type: custom:glance-weather-card
+entity: weather.home
+forecast_count: 3
+```
 
 ## Example dashboard
 
@@ -84,6 +109,20 @@ That card (`kalkih/simple-weather-card`) has not had a release since 2023 and se
 4. Check the layout: this card is a similar but not pixel-identical design, and the condition icons are Home Assistant's own weather icons.
 
 This project is not affiliated with the author of that card.
+
+## Coming from `weather-card` or `platinum-weather-card`
+
+Those cards are much larger (graphs, many sensors, detailed layouts) and this one is not a replacement for them. It is a compact one-row card. Only these options have an equivalent here; everything else in their configs is ignored or has no counterpart:
+
+| Old card | Old option | Here |
+| --- | --- | --- |
+| `weather-card` (bramkragten) | `entity` | `entity` |
+| `weather-card` | `name` | `name` |
+| `weather-card` | `number_of_forecasts` | `forecast_count` |
+| `weather-card` | `hourly_forecast: true` | `forecast_type: hourly` |
+| `platinum-weather-card` | the weather entity you point it at | `entity` (a standard `weather.*` entity) |
+
+Not supported: forecast graphs, the sensor-driven layouts of platinum-weather-card, alerts, sun and moon details, and custom icon sets. Check the result against your dashboard before removing the old card.
 
 ## Development
 
